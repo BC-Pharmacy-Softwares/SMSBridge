@@ -146,3 +146,14 @@ def test_no_replies_are_asked_for_before_a_number_is_picked(service):
     service.sms_factory = InboxSms
     InboxSms.inbox = [Reply("1", "+16045550142", "Hi", datetime.now())]
     assert service.replies() == []
+
+
+def test_the_settings_password_is_shared_and_not_stored_as_typed(service):
+    assert service.settings_lock() == ""
+    stored = service.set_settings_password("1234")
+    assert service.settings_lock() == stored and "1234" not in stored
+    with pytest.raises(ValueError, match="4"):
+        service.set_settings_password("12")
+    assert service.settings_lock() == stored
+    service.set_settings_password("")
+    assert service.settings_lock() == ""

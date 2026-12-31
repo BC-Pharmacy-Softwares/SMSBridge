@@ -22,6 +22,16 @@ ALTER ROLE db_datareader ADD MEMBER [PC-OR-DOMAIN\user];
 ALTER ROLE db_datawriter ADD MEMBER [PC-OR-DOMAIN\user];
 ```
 
+## Locking Settings
+
+**Settings → Lock these settings:** type a password and click **Set password**. It applies to every PC: Settings show a locked screen until the password is typed, and lock again when you switch tabs. It keeps staff out of the screen. It does not protect the database from someone who has the SQL login or can open this PC's files.
+
+Forgotten password: on the server, run this, then wait a minute:
+
+```bat
+sqlcmd -S SERVERNAME\SQLEXPRESS -E -C -d SMSBridge -Q "DELETE FROM dbo.Settings WHERE Name='settings_lock'"
+```
+
 ## TELUS setup
 
 1. The number must be registered for texting with TELUS / RingCentral.

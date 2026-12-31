@@ -6,6 +6,7 @@ import customtkinter as ctk
 
 import updater
 from ui.history_tab import HistoryTab
+from ui.lock import SettingsLock
 from ui.popup import ReplyPopup
 from ui.replies_tab import RepliesTab
 from ui.send_tab import SendTab
@@ -29,13 +30,16 @@ class App(ctk.CTk):
         self.geometry("900x720")
         self.minsize(760, 600)
 
-        self.tabs = ctk.CTkTabview(self)
+        self.tabs = ctk.CTkTabview(self, command=self.tab_changed)
         self.tabs.pack(fill="both", expand=True, padx=12, pady=8)
         self.send_tab = self._add("Send", SendTab)
         self.history_tab = self._add("History", HistoryTab)
         self.replies_tab = self._add("Replies", RepliesTab)
         self.templates_tab = self._add("Templates", TemplatesTab)
         self.settings_tab = self._add("Settings", SettingsTab)
+        self.lock = SettingsLock(self.tabs.tab("Settings"), self)
+        self.lock.lock()
+        self.lock.refresh()
 
         self.after(200, self.send_tab.scan.focus_set)
         self.after(POLL_MS, self._poll)
@@ -46,6 +50,12 @@ class App(ctk.CTk):
         tab = tab_class(self.tabs.add(name), self)
         tab.pack(fill="both", expand=True)
         return tab
+
+    def tab_changed(self):
+        if self.tabs.get() == "Settings":
+            self.lock.refresh()
+        else:
+            self.lock.lock()         # locks again as soon as Settings is left
 
     def templates_changed(self):
         self.send_tab.reload()
@@ -63,6 +73,7 @@ class App(ctk.CTk):
         self.send_tab.refresh_recent()
         self.history_tab.reload()
         self.replies_tab.reload()
+        self.lock.refresh()
         self.after(POLL_MS, self._poll)
 
     # ── Replies ──────────────────────────────────────────────────────────────
@@ -92,6 +103,7 @@ class App(ctk.CTk):
     def open_replies(self):
         self.close_popup()
         self.tabs.set("Replies")
+        self.tab_changed()
         self.deiconify()
         self.lift()
 

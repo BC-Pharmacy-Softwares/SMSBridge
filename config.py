@@ -16,6 +16,7 @@ class Config:
     sql_username: str = ""      # blank = Windows Authentication
     sql_password: str = ""
     replies_seen: str = ""      # newest reply this PC has dismissed (local time)
+    settings_lock: str = ""     # last known hash of the settings password
 
     @classmethod
     def load(cls, path: Path = CONFIG_FILE) -> "Config":

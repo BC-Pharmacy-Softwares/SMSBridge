@@ -148,3 +148,80 @@ def test_the_popup_hands_the_keyboard_back_to_the_scan_box(app, monkeypatch):
     if stole != [str(app.popup)]:
         pytest.skip("the pop-up could not be given the keyboard here")
     assert app.focus_displayof() == before
+
+
+def go_to(app, tab):
+    app.tabs.set(tab)
+    app.tab_changed()
+
+
+def settings_shown(app):
+    return app.settings_tab._parent_frame.winfo_manager() == "pack"
+
+
+def set_password(app, password, again=None):
+    for key, text in (("new_lock", password), ("new_lock_again", again or password)):
+        box = app.settings_tab.entries[key]
+        box.delete(0, "end")
+        box.insert(0, text)
+    app.settings_tab.on_set_password()
+
+
+def unlock(app, password):
+    app.lock.entry.delete(0, "end")
+    app.lock.entry.insert(0, password)
+    app.lock.unlock()
+
+
+def test_settings_lock_when_you_leave_the_tab(app):
+    go_to(app, "Settings")
+    assert settings_shown(app)
+    set_password(app, "1234")
+    wait_for(app, lambda: app.pc_config.settings_lock)
+    assert settings_shown(app)                  # not thrown out while setting it
+    go_to(app, "Send")
+    go_to(app, "Settings")
+    assert not settings_shown(app)
+    unlock(app, "9999")
+    assert not settings_shown(app) and "Wrong" in app.lock.status.cget("text")
+    unlock(app, "1234")
+    assert settings_shown(app)
+
+
+def test_another_pc_picks_up_the_password_and_keeps_it_offline(app):
+    app.service.set_settings_password("1234")           # set on some other PC
+    app.lock.refresh()
+    wait_for(app, lambda: not settings_shown(app))
+
+    def unreachable():
+        raise RuntimeError("no database")
+
+    app.service.settings_lock = unreachable
+    app.lock.refresh()
+    end = time.time() + 0.3
+    while time.time() < end:
+        app.update()
+    assert not settings_shown(app) and app.pc_config.settings_lock
+
+
+def test_removing_the_password_opens_settings_again(app):
+    app.service.set_settings_password("1234")
+    app.lock.refresh()
+    wait_for(app, lambda: not settings_shown(app))
+    app.service.set_settings_password("")
+    app.lock.refresh()
+    wait_for(app, lambda: settings_shown(app))
+
+
+def test_a_password_set_elsewhere_locks_an_open_settings_screen(app):
+    go_to(app, "Settings")
+    app.service.set_settings_password("1234")
+    app.lock.refresh()
+    wait_for(app, lambda: not settings_shown(app))
+
+
+def test_a_mistyped_new_password_is_not_saved(app):
+    go_to(app, "Settings")
+    set_password(app, "1234", again="1243")
+    assert "match" in app.settings_tab.lock_status.cget("text")
+    assert app.service.settings_lock() == ""

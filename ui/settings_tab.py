@@ -11,7 +11,7 @@ PC_FIELDS = (("sql_server", "SQL Server"), ("winrx_database", "WinRx database"),
 SHARED_FIELDS = (("pharmacy_name", "Pharmacy name"), ("pharmacy_phone", "Pharmacy phone"),
                  ("rc_client_id", "TELUS Client ID"), ("rc_client_secret", "Client Secret"),
                  ("rc_jwt", "JWT"))
-SECRET = {"sql_password", "rc_client_secret", "rc_jwt"}
+SECRET = {"sql_password", "rc_client_secret", "rc_jwt", "new_lock", "new_lock_again"}
 
 
 class SettingsTab(ctk.CTkScrollableFrame):
@@ -37,6 +37,12 @@ class SettingsTab(ctk.CTkScrollableFrame):
         self._buttons(("Find texting numbers", self.on_numbers),
                       ("Save shared settings", self.on_save))
         self.shared_status = self._status()
+
+        self._heading("Lock these settings")
+        self._field("new_lock", "New settings password (leave both blank to remove it)", "")
+        self._field("new_lock_again", "Type it again", "")
+        self._buttons(("Set password", self.on_set_password))
+        self.lock_status = self._status()
         self.load_shared()
 
     # ── Layout ───────────────────────────────────────────────────────────────
@@ -136,6 +142,24 @@ class SettingsTab(ctk.CTkScrollableFrame):
                 self.app.shared_changed()
 
         run_async(self, lambda: self.service.save_settings(values), done)
+
+    def on_set_password(self):
+        password = self.entries["new_lock"].get()
+        if password != self.entries["new_lock_again"].get():
+            say(self.lock_status, "The two passwords don't match.", problem=True)
+            return
+
+        def done(value, error):
+            if error:
+                say(self.lock_status, str(error), problem=True)
+                return
+            self.entries["new_lock"].delete(0, "end")
+            self.entries["new_lock_again"].delete(0, "end")
+            self.app.lock.remember(value)
+            say(self.lock_status, "Password set. Settings lock when you leave this tab."
+                if value else "Password removed.")
+
+        run_async(self, lambda: self.service.set_settings_password(password), done)
 
     def on_numbers(self):
         sms = self.service.sms_factory(self._shared_values())

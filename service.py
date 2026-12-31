@@ -3,6 +3,7 @@ import logging
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
+from core.lock import hash_password
 from core.message import first_name, problem, render
 from core.phone import to_e164
 from core.scan import parse_scan
@@ -144,6 +145,17 @@ class Service:
 
     def save_settings(self, values: dict) -> None:
         self.store.save_settings(values)
+
+    def settings_lock(self) -> str:
+        return self.store.settings().get("settings_lock", "")
+
+    def set_settings_password(self, password: str) -> str:
+        """Blank removes it. Returns what was stored."""
+        if password and len(password) < 4:
+            raise ValueError("Use at least 4 characters")
+        value = hash_password(password) if password else ""
+        self.store.save_settings({"settings_lock": value})
+        return value
 
     def history(self, limit: int = 200):
         return self.store.history(limit)
