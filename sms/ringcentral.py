@@ -7,10 +7,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
+from datetime import datetime, timezone
 
 SERVER = "https://platform.ringcentral.com"
 SMS_PATH = "/restapi/v1.0/account/~/extension/~/sms"
-MESSAGE_PATH = "/restapi/v1.0/account/~/extension/~/message-store/"
+MESSAGES_PATH = "/restapi/v1.0/account/~/extension/~/message-store"
+MESSAGE_PATH = MESSAGES_PATH + "/"
 NUMBERS_PATH = "/restapi/v1.0/account/~/extension/~/phone-number?perPage=100"
 
 _tokens: dict = {}            # sign-in details → (token, expires_at)
@@ -46,6 +49,23 @@ def _open(request: urllib.request.Request, group: str) -> dict:
         raise SmsError(f"RingCentral error {e.code}: {_error_text(e)}", e.code) from e
     except (OSError, ValueError, http.client.HTTPException) as e:
         raise SmsError(f"Could not reach RingCentral: {e}") from e
+
+
+@dataclass(frozen=True)
+class Reply:
+    id: str
+    number: str
+    text: str
+    received_at: datetime          # local time, like the history rows
+    patient_name: str = ""
+    sent_text: str = ""            # the text of ours it most likely answers
+
+
+def _reply(record: dict) -> Reply:
+    when = datetime.fromisoformat(record["creationTime"].replace("Z", "+00:00"))
+    return Reply(str(record.get("id", "")), record.get("from", {}).get("phoneNumber", ""),
+                 record.get("subject") or "(picture or attachment)",
+                 when.astimezone().replace(tzinfo=None))
 
 
 class RingCentralSms:
@@ -106,3 +126,17 @@ class RingCentralSms:
     def texting_numbers(self) -> list[str]:
         records = self._api("numbers", NUMBERS_PATH).get("records", [])
         return [r["phoneNumber"] for r in records if "SmsSender" in r.get("features", [])]
+
+    def replies(self, since: datetime) -> list[Reply]:
+        """Texts sent to our number since then. RingCentral gives only 24 hours unless asked."""
+        query = urllib.parse.urlencode({
+            "messageType": "SMS", "direction": "Inbound", "perPage": 100,
+            "dateFrom": since.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+        found, page = [], 1
+        while True:
+            data = self._api("read", f"{MESSAGES_PATH}?{query}&page={page}")
+            found += [_reply(r) for r in data.get("records", [])
+                      if any(t.get("phoneNumber") == self.from_number for t in r.get("to", []))]
+            if page >= min(data.get("paging", {}).get("totalPages", 1), 5):
+                return found
+            page += 1

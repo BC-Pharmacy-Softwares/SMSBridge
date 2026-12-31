@@ -1,9 +1,11 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 
 from db.store import MemoryStore
 from demo import DemoLookup
 from service import AlreadySent, Blocked, Service
-from sms.ringcentral import SmsError
+from sms.ringcentral import Reply, SmsError
 
 CELL = "(604) 555-0142"
 
@@ -115,3 +117,32 @@ def test_template_names_are_unique(service):
     with pytest.raises(ValueError):
         service.save_template(0, "Custom", "x")
     assert service.save_template(0, "Flu shots", "Flu shots are in.")
+
+
+class InboxSms(FakeSms):
+    inbox: list = []
+    since = None
+
+    def replies(self, since):
+        InboxSms.since = since
+        return list(InboxSms.inbox)
+
+
+def test_replies_are_matched_to_the_text_they_answer(service):
+    service.sms_factory = InboxSms
+    service.send(CELL, "Ready for pickup", service.find("RCPT9000000890"))
+    service.store.save_settings({"from_number": "+16045550100"})
+    now = datetime.now()
+    InboxSms.inbox = [Reply("1", "+16045550199", "who is this", now - timedelta(hours=1)),
+                      Reply("2", "+16045550142", "On my way", now + timedelta(seconds=5))]
+    newest, other = service.replies()
+    assert (newest.text, newest.patient_name, newest.sent_text) == \
+        ("On my way", "JANE SAMPLE", "Ready for pickup")
+    assert (other.patient_name, other.sent_text) == ("", "")
+    assert InboxSms.since < datetime.now(timezone.utc) - timedelta(days=13)
+
+
+def test_no_replies_are_asked_for_before_a_number_is_picked(service):
+    service.sms_factory = InboxSms
+    InboxSms.inbox = [Reply("1", "+16045550142", "Hi", datetime.now())]
+    assert service.replies() == []

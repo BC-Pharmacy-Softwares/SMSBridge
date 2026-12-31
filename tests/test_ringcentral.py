@@ -1,5 +1,7 @@
 import json
 import threading
+import urllib.parse
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -104,3 +106,31 @@ def test_no_answer_is_status_zero():
 def test_missing_settings_are_reported_before_any_request(missing):
     with pytest.raises(rc.SmsError, match="Settings"):
         rc.RingCentralSms({**SETTINGS, missing: ""}).sign_in()
+
+
+def test_replies_are_inbound_texts_to_our_number(server):
+    ours = {"phoneNumber": "+16045550100"}
+
+    def record(number, sender, to, when, **extra):
+        return {"id": number, "from": {"phoneNumber": sender}, "to": [to],
+                "creationTime": when, **extra}
+
+    server.replies = [
+        (200, {"paging": {"totalPages": 2}, "records": [
+            record(9, "+16045550142", ours, "2026-12-31T18:02:11.000Z", subject="On my way")]}),
+        (200, {"paging": {"totalPages": 2}, "records": [
+            record(8, "+16045550143", {"phoneNumber": "+16045550999"},
+                   "2026-12-31T17:00:00.000Z", subject="another line"),
+            record(7, "+16045550144", ours, "2026-12-31T16:00:00.000Z")]}),
+    ]
+    got = client(server).replies(datetime(2026, 12, 20, 8, 0, tzinfo=timezone.utc))
+    assert [(r.id, r.number, r.text) for r in got] == [
+        ("9", "+16045550142", "On my way"), ("7", "+16045550144", "(picture or attachment)")]
+    local = datetime(2026, 12, 31, 18, 2, 11, tzinfo=timezone.utc).astimezone()
+    assert got[0].received_at == local.replace(tzinfo=None)
+    method, path = server.requests[-2][:2]
+    url = urllib.parse.urlsplit(path)
+    assert (method, url.path) == ("GET", "/restapi/v1.0/account/~/extension/~/message-store")
+    assert urllib.parse.parse_qs(url.query) == {
+        "messageType": ["SMS"], "direction": ["Inbound"], "perPage": ["100"],
+        "dateFrom": ["2026-12-20T08:00:00Z"], "page": ["1"]}

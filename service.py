@@ -1,13 +1,16 @@
 """The rules for sending: checks first, a history row, then the text."""
 import logging
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 from core.message import first_name, problem, render
 from core.phone import to_e164
 from core.scan import parse_scan
-from db.store import Template
+from db.store import NOT_SENT, Template
 from sms.ringcentral import RingCentralSms, SmsError
 
 logger = logging.getLogger(__name__)     # never log names, numbers or message text
+REPLY_DAYS = 14
 
 
 class Blocked(Exception):
@@ -88,6 +91,26 @@ class Service:
                 self._record(row.id, status, error=code)
                 changed += 1
         return changed
+
+    # ── Replies ──────────────────────────────────────────────────────────────
+    def replies(self) -> list:
+        """Newest first, with the patient and the text of ours each one most likely answers."""
+        settings = self.store.settings()
+        if not settings.get("from_number"):
+            return []
+        since = datetime.now(timezone.utc) - timedelta(days=REPLY_DAYS)
+        found = self.sms_factory(settings).replies(since)
+        if not found:
+            return []
+        sent = [e for e in self.store.history(500) if e.status not in NOT_SENT]     # newest first
+        matched = []
+        for reply in sorted(found, key=lambda r: r.received_at, reverse=True):
+            latest = reply.received_at + timedelta(minutes=5)     # the two clocks may differ
+            ours = next((e for e in sent
+                         if e.to_number == reply.number and e.created_at <= latest), None)
+            matched.append(replace(reply, patient_name=ours.patient_name, sent_text=ours.body)
+                           if ours else reply)
+        return matched
 
     # ── Do not text ──────────────────────────────────────────────────────────
     def is_blocked(self, number: str) -> bool:

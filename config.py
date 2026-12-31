@@ -15,6 +15,7 @@ class Config:
     store_database: str = "SMSBridge"
     sql_username: str = ""      # blank = Windows Authentication
     sql_password: str = ""
+    replies_seen: str = ""      # newest reply this PC has dismissed (local time)
 
     @classmethod
     def load(cls, path: Path = CONFIG_FILE) -> "Config":

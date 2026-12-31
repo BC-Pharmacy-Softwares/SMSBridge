@@ -29,13 +29,16 @@ ALTER ROLE db_datawriter ADD MEMBER [PC-OR-DOMAIN\user];
 
 ## Daily use
 
-Scan the receipt, check the name and number, pick a template, **Send SMS**. Replies arrive in the TELUS app. If a patient replies STOP, or asks not to be texted, type or scan their number and tick **Do not text this number**.
+Scan the receipt, check the name and number, pick a template, **Send SMS**. If a patient replies STOP, or asks not to be texted, type or scan their number and tick **Do not text this number**.
+
+Patient replies show on the **Replies** tab (last 14 days), and a small window pops up when a new one arrives. It only pops up on PCs where SMSBridge is open, and each PC closes its own. You can also read and answer them in the TELUS app.
 
 **Unknown** status means RingCentral did not answer clearly. Check the TELUS app before sending again.
 
 ## Privacy
 
 - WinRx's database is only read.
+- Replies are read from TELUS each time and are not stored by SMSBridge. The pop-up shows the patient's name and message, so anyone who can see the screen can read it.
 - The phone number and message text go to TELUS / RingCentral. Never put drug names in a text.
 - History (name, PHN, number, message) is stored in the `SMSBridge` database. Add it to your backups.
 - TELUS keys are stored unencrypted in that database, and the SQL password in `%APPDATA%\SMSBridge\config.json`. If either is exposed, delete the JWT and change the password.

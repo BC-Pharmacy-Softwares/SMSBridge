@@ -9,6 +9,7 @@ from config import Config
 from demo import demo_service
 from ui import send_tab as send_module
 from ui.app import App
+from ui.popup import ReplyPopup
 
 
 def wait_for(app, condition, timeout=5.0):
@@ -93,3 +94,57 @@ def test_a_cleared_database_box_goes_back_to_the_usual_name(app):
     app.settings_tab._apply_pc()
     assert app.pc_config.store_database == "SMSBridge"
     assert box.get() == "SMSBridge"
+
+
+def text_and_reply(app):
+    patient = app.service.find("RCPT9000000890")
+    app.service.send(patient.cell, "Ready for pickup", patient)
+    app.replies_tab.reload()
+    wait_for(app, lambda: app.popup)
+
+
+def test_a_reply_pops_up_once_and_is_listed(app):
+    text_and_reply(app)
+    assert "JANE SAMPLE" in app.popup.label.cget("text")
+    assert "Thanks" in app.popup.label.cget("text")
+    listed = app.replies_tab.box.get("1.0", "end")
+    assert "Thanks" in listed and "Ready for pickup" in listed
+    app.close_popup()
+    assert app.popup is None and app.pc_config.replies_seen
+    app.new_replies(app.service.replies())
+    assert app.popup is None
+
+
+def test_the_popup_can_open_the_replies(app):
+    text_and_reply(app)
+    app.open_replies()
+    assert app.tabs.get() == "Replies" and app.popup is None
+
+
+def test_the_popup_hands_the_keyboard_back_to_the_scan_box(app, monkeypatch):
+    stole = []
+
+    def like_windows(popup):          # Windows gives a newly shown window the keyboard
+        tkinter.Toplevel.deiconify(popup)
+        popup.update()                # on screen first, or it can't take the keyboard
+        popup.focus_force()
+        popup.update()
+        stole.append(str(popup.focus_displayof()))
+
+    monkeypatch.setattr(ReplyPopup, "deiconify", like_windows)
+    app.deiconify()
+    started = time.time()          # let the window's own start-up focus_set run first
+    while time.time() - started < 0.4:
+        app.update()
+    app.send_tab.scan.focus_force()
+    app.update()
+    before = app.focus_displayof()
+    if before is None:
+        pytest.skip("this session can't give a window the keyboard")
+    text_and_reply(app)
+    end = time.time() + 0.4
+    while time.time() < end:
+        app.update()
+    if stole != [str(app.popup)]:
+        pytest.skip("the pop-up could not be given the keyboard here")
+    assert app.focus_displayof() == before

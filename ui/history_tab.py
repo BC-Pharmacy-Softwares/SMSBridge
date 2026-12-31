@@ -25,6 +25,9 @@ class HistoryTab(ctk.CTkFrame):
             text = "\n\n".join(
                 f"{log_line(r)}\n    {pretty(r.to_number)}: {r.body}"
                 + (f"\n    {r.error}" if r.error else "") for r in rows) or "No texts yet."
+        self.show(text)
+
+    def show(self, text):
         if text == self._shown:       # redrawing would jump back to the top while reading
             return
         self._shown = text
