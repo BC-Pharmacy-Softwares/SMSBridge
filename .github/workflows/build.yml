@@ -1,0 +1,47 @@
+name: Test and release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest pyinstaller
+      - uses: ankane/setup-sqlserver@v1
+        with:
+          accept-eula: true
+      - name: Test, including SQL Server
+        run: python -m pytest -v -rs
+        env:
+          SMSBRIDGE_TEST_SQL: localhost
+          SMSBRIDGE_TEST_USER: SA
+          SMSBRIDGE_TEST_PASSWORD: YourStrong!Passw0rd
+      - name: Stamp version and build
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.TrimStart('v')
+          (Get-Content version.py) -replace '__version__ = "[^"]+"', "__version__ = `"$version`"" | Set-Content version.py
+          "VERSION=$version" >> $env:GITHUB_ENV
+          pyinstaller SMSBridge.spec --noconfirm
+      - name: Install Inno Setup
+        if: startsWith(github.ref, 'refs/tags/')
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        if: startsWith(github.ref, 'refs/tags/')
+        run: iscc /DAppVersion=${{ env.VERSION }} SMSBridge.iss
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: dist/SMSBridgeSetup-*.exe
+          generate_release_notes: true
