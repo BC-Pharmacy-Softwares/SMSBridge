@@ -20,9 +20,17 @@ class Config:
     def load(cls, path: Path = CONFIG_FILE) -> "Config":
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+            config = cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+            config.fill_blanks()
+            return config
         except (OSError, ValueError, TypeError, AttributeError):
             return cls()
+
+    def fill_blanks(self) -> None:
+        """A blank database name means the usual one, never whatever the SQL login defaults to."""
+        for name in ("winrx_database", "store_database"):
+            if not str(getattr(self, name)).strip():
+                setattr(self, name, getattr(type(self), name))
 
     def save(self, path: Path = CONFIG_FILE) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

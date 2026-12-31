@@ -94,3 +94,31 @@ def test_setup_refuses_the_winrx_database_and_odd_names(name):
         raise AssertionError("must not connect")
     with pytest.raises(ValueError):
         ensure_schema(Config(store_database=name), connector=never)
+
+
+@pytest.mark.parametrize("name", ["", "winrxdata"])
+def test_shared_data_never_goes_to_the_default_or_winrx_database(name):
+    def never(*args, **kwargs):
+        raise AssertionError("must not connect")
+    with pytest.raises(ValueError):
+        SqlStore(Config(store_database=name), connector=never).save_settings({"a": "b"})
+
+
+@pytest.mark.parametrize("error", [
+    'Cannot open database "SMSBridge" requested by the login. The login failed. (4060)',
+    "Invalid object name 'dbo.Settings'. (208)",
+])
+def test_a_database_that_is_not_set_up_says_what_to_do(error):
+    def broken(*args, **kwargs):
+        raise Exception("42000", f"[Microsoft][SQL Server]{error}")
+    with pytest.raises(RuntimeError, match="Set up shared database"):
+        SqlStore(Config(), connector=broken).settings()
+
+
+@pytest.mark.skipif(not live.SERVER, reason="set SMSBRIDGE_TEST_SQL")
+@pytest.mark.parametrize("name", ["SMSBridge_missing_test", "master"])
+def test_real_sql_server_errors_for_an_unready_database_are_recognised(name):
+    config = live.config()
+    config.store_database = name
+    with pytest.raises(RuntimeError, match="Set up shared database"):
+        SqlStore(config).settings()

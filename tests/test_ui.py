@@ -85,3 +85,11 @@ def test_a_repeat_text_asks_first(app, monkeypatch):
         app.send_tab.on_send()
         wait_for(app, lambda: not app.send_tab._busy)
     assert len(asked) == 1 and len(app.service.history()) == 1
+
+
+def test_a_cleared_database_box_goes_back_to_the_usual_name(app):
+    box = app.settings_tab.entries["store_database"]
+    box.delete(0, "end")
+    app.settings_tab._apply_pc()
+    assert app.pc_config.store_database == "SMSBridge"
+    assert box.get() == "SMSBridge"

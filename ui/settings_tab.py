@@ -68,6 +68,10 @@ class SettingsTab(ctk.CTkScrollableFrame):
         for key, _label in PC_FIELDS:
             value = self.entries[key].get()
             setattr(self.app.pc_config, key, value if key == "sql_password" else value.strip())
+        self.app.pc_config.fill_blanks()
+        for key in ("winrx_database", "store_database"):     # show what will really be used
+            self.entries[key].delete(0, "end")
+            self.entries[key].insert(0, getattr(self.app.pc_config, key))
         if not self.app.demo:
             self.app.pc_config.save()
 
